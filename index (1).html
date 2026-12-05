@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Fractal</title>
+<meta name="theme-color" content="#0D0D0D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-512.png">
+<style>
+@font-face{font-family:"Atkinson";src:url("font.woff2") format("woff2");font-weight:400;font-display:block}
+:root{--canvas:#0D0D0D;--hot:#F0C766;--mid:#D9A63F;--deep:#8A6420;--core:#FDF0C8;
+  --text:#D8CDB6;--dim:#948A76;--faint:#645B4B;--raise:#16130D;--line:#241F15;--danger:#C4674F;
+  --per:2}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--canvas);color:var(--text);font-family:"Atkinson",system-ui,sans-serif;font-size:16px;line-height:1.4;
+  max-width:560px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:none;cursor:pointer}
+input,textarea{background:none;border:none;outline:none;width:100%}
+.top{padding:16px 18px 4px}.brand{font-size:20px;font-weight:700;color:var(--hot)}
+.view{display:none;flex:1;min-height:0;flex-direction:column}.view.on{display:flex}
+
+.hint{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 18px 12px;min-height:34px;font-size:12.5px;color:var(--faint)}
+.hint.sel{color:var(--hot)}.hint.warn{color:var(--danger)}
+.hint button{color:var(--text);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12.5px;flex-shrink:0}
+
+#rail{flex:1;min-height:0;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:0 12px 14px;
+  scroll-snap-type:x mandatory;scroll-padding-left:12px;scrollbar-width:none}
+#rail::-webkit-scrollbar{display:none}
+.col,.addcol{flex:0 0 calc((100% - (var(--per) - 1)*10px)/var(--per));scroll-snap-align:start;border-radius:14px}
+.col{display:flex;flex-direction:column;min-height:0;background:var(--raise);border:1px solid var(--line)}
+.rail-sel .col{border-style:dashed;border-color:var(--deep)}
+.rail-sel .lab input{pointer-events:none}
+.lab{display:flex;align-items:center;gap:4px;padding:11px 12px 4px;min-height:38px}
+.lab input{font-size:12.5px;color:var(--dim);letter-spacing:.04em}
+.lab input::placeholder{color:var(--faint)}
+.lab.now{color:var(--hot);font-weight:700;font-size:14px}
+.lab .x{color:var(--faint);font-size:18px;line-height:1;padding:0 4px}
+.list{flex:1;min-height:0;overflow-y:auto;padding:4px 6px 10px}
+.item{display:flex;align-items:flex-start;gap:9px;padding:10px 8px;border:1.5px solid transparent;border-radius:10px;margin-bottom:2px;user-select:none;-webkit-user-select:none}
+.item.sel{border-color:var(--hot);background:#241B08}
+.box{width:20px;height:20px;border-radius:6px;border:1.5px solid #3A3123;flex-shrink:0;margin-top:1px}
+.box svg{width:100%;height:100%;display:block;opacity:0}
+.box.on{background:var(--hot);border-color:var(--hot)}.box.on svg{opacity:1}
+.txt{flex:1;min-width:0;word-break:break-word;font-size:15px}
+.item.done .txt{color:var(--faint);text-decoration:line-through}
+.dot{width:9px;height:9px;border-radius:50%;border:1.5px solid #3A3123;flex-shrink:0;margin-top:6px}
+.dot.lit{background:var(--core);border-color:var(--core);box-shadow:0 0 7px rgba(253,240,200,.55)}
+.empty{color:var(--faint);font-size:12.5px;padding:10px}
+.foot{padding:0 8px 10px}
+.clear{display:block;width:100%;text-align:center;font-size:12.5px;color:var(--dim);padding:8px;margin-bottom:6px}
+.compose{display:flex;align-items:center;gap:6px;background:#0E0C07;border:1px solid var(--line);border-radius:11px;padding:9px 11px}
+.compose input{font-size:14.5px}.compose input::placeholder{color:var(--faint)}
+.compose button{color:var(--hot);font-size:13.5px;flex-shrink:0}
+.addcol{border:1px dashed #3A3123;display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--faint)}
+
+.tabbar{display:grid;grid-template-columns:1fr 1fr;background:#0A0A0A;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab{padding:12px 4px 14px;font-size:13px;color:var(--faint);display:flex;flex-direction:column;align-items:center;gap:5px}
+.tab svg{width:18px;height:18px}.tab.on{color:var(--hot)}.tab.set.on{color:var(--deep)}
+
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.72);opacity:0;pointer-events:none;transition:opacity .18s;z-index:5}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;z-index:6;background:#151209;border-top:1px solid var(--line);
+  border-radius:20px 20px 0 0;padding:20px 20px calc(22px + env(safe-area-inset-bottom));transform:translateY(102%);transition:transform .22s cubic-bezier(.2,.8,.3,1)}
+.sheet.on{transform:none}
+#st{font-size:16px;font-weight:700;margin-bottom:12px}
+.sheet textarea,.notes{min-height:130px;resize:none;background:#0E0C07;border:1px solid var(--line);border-radius:11px;padding:13px;font-size:15px;line-height:1.55;display:block}
+.row{display:flex;gap:10px;margin-top:12px}
+.row button,.sbtn{flex:1;padding:13px;border-radius:12px;border:1px solid var(--line);background:#211A0C;font-size:15px}
+.row .go,.sbtn.pri{background:var(--hot);color:var(--canvas);border-color:var(--hot);font-weight:700}
+.row .del{color:var(--danger)}
+
+#set{flex:1;overflow-y:auto;padding:0 16px 30px;color:#B4A489}
+.g{margin-top:26px}.gt{font-size:13px;color:var(--deep);font-weight:700;letter-spacing:.03em;padding:0 4px 10px}
+.howto{font-size:14px;color:#9C8F76;line-height:1.7;padding:0 4px}.howto p{margin-bottom:12px}.howto b{color:#C6B693}
+.divider{height:1px;background:var(--line);margin:28px 4px 0}
+.sb{display:block;width:100%;text-align:left;background:#120F0A;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:9px}
+.sb .t{font-size:15px;color:#C6B693}.sb .d{font-size:12.5px;color:var(--faint);margin-top:3px}.sb.warn .t{color:var(--danger)}
+.chips{display:flex;gap:8px;margin:0 0 10px}
+.chip{font-size:12.5px;padding:6px 13px;border-radius:999px;border:1px solid var(--line);color:var(--faint)}
+.chip.on{color:var(--hot);border-color:#453314;background:#241B08}
+.bug{display:flex;gap:10px;align-items:flex-start;padding:11px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.bug .tag{font-size:11px;color:var(--deep);flex-shrink:0;padding-top:2px;min-width:32px}.bug .bt{flex:1;word-break:break-word;color:#C6B693}
+.bug button{color:var(--faint);padding:0 4px}
+.note{font-size:12.5px;color:var(--faint);padding:8px 4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><div class="brand">Fractal</div></div>
+
+<div class="view on" id="v-tasks"><div class="hint" id="hint"></div><div id="rail"></div></div>
+<div class="view" id="v-set"><div id="set"></div></div>
+
+<nav class="tabbar">
+  <button class="tab on" data-tab="tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="16" rx="2"/><rect x="13.5" y="4" width="7" height="10" rx="2"/></svg>Tasks</button>
+  <button class="tab set" data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.6v3M12 18.4v3M21.4 12h-3M5.6 12h-3M18.6 5.4l-2.1 2.1M7.5 16.5l-2.1 2.1M18.6 18.6l-2.1-2.1M7.5 7.5L5.4 5.4"/></svg>Settings</button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet">
+  <input id="st" aria-label="Item text" maxlength="200">
+  <textarea id="sn" placeholder="Note. Optional."></textarea>
+  <div class="row"><button class="del" id="sdel">Delete item</button><button class="go" id="sdone">Done</button></div>
+</div>
+
+<script>
+const APP="fractal", VERSION=3, CACHE=`${APP}-v${VERSION}`;
+const PREFIX="f", KP=PREFIX+"_", DATA=KP+"data", CORRUPT=KP+"corrupt";   // KP, not PREFIX, is what Export/Restore match
+const $=id=>document.getElementById(id);
+const uid=(()=>{let n=0;return()=>Date.now().toString(36)+(n++).toString(36)+Math.random().toString(36).slice(2,5)})();
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const blank=()=>({schema:2,cols:[{id:"now",label:"Now",items:[]}],bugs:[]});
+
+let S=blank(), U={tab:"tasks",sel:null,kind:"idea",filt:"all",draft:""}, sheetId=null, warn="", st=null, pending=null, last={id:null,t:0};
+
+/* ── storage ── */
+function migrate(d){
+  if(!d||typeof d!=="object")return null;
+  if(!Array.isArray(d.cols)){                       // v1 data: extras become the Now column
+    const n=blank();
+    n.cols[0].items=(d.extras||[]).map(e=>({id:e.id||uid(),text:String(e.text||""),done:!!e.done,note:""}));
+    d=n;
+  }
+  d.schema=2; d.bugs=Array.isArray(d.bugs)?d.bugs:[];
+  d.cols=d.cols.filter(c=>c&&Array.isArray(c.items));
+  let now=d.cols.find(c=>c.id==="now");
+  if(now)d.cols=d.cols.filter(c=>c!==now); else now={id:"now",items:[]};
+  now.label="Now"; d.cols.unshift(now);
+  d.cols.forEach(c=>{c.label=c.label||"";c.items.forEach(i=>{i.note=i.note||"";i.done=!!i.done})});
+  return d;
+}
+function load(){
+  let raw=null,d=null;
+  try{raw=localStorage.getItem(DATA);d=raw?migrate(JSON.parse(raw)):null}catch{d=null}
+  if(raw&&!d){try{localStorage.setItem(CORRUPT,raw)}catch{}warn="Saved data could not be read. A raw copy was kept. Export before adding more."}
+  S=d||blank();
+}
+function save(){
+  const j=JSON.stringify(S);
+  try{localStorage.setItem(DATA,j);if(localStorage.getItem(DATA)!==j)throw 0;return true}
+  catch{alert("SAVE FAILED — export your data now");return false}
+}
+const saveSoon=()=>{clearTimeout(st);st=setTimeout(save,500)};
+const find=id=>{for(const c of S.cols){const i=c.items.findIndex(x=>x.id===id);if(i>-1)return{c,i,it:c.items[i]}}};
+
+/* ── tasks view ── */
+function colHTML(c){
+  const now=c.id==="now";
+  const head=now?`<div class="lab now">Now</div>`
+    :`<div class="lab"><input data-lab="${c.id}" value="${esc(c.label)}" placeholder="*****" maxlength="24" aria-label="Column name">${c.items.length?"":`<button class="x" data-del="${c.id}" aria-label="Delete empty column">×</button>`}</div>`;
+  const rows=c.items.length?c.items.map(x=>`<div class="item${U.sel===x.id?" sel":""}${x.done?" done":""}" data-id="${x.id}"><button class="box${x.done?" on":""}" data-chk="${x.id}" aria-label="Done"><svg viewBox="0 0 24 24" fill="none" stroke="#0D0D0D" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button><div class="txt">${esc(x.text)}</div><span class="dot${x.note.trim()?" lit":""}"></span></div>`).join("")
+    :`<div class="empty">Empty</div>`;
+  const clear=c.items.some(x=>x.done)?`<button class="clear" data-clear="${c.id}">Clear checked</button>`:"";
+  const comp=now?`<div class="compose"><input id="newtask" placeholder="Add to Now" enterkeyhint="done"><button data-addtask>Add</button></div>`:"";
+  return`<div class="col" data-col="${c.id}">${head}<div class="list">${rows}</div><div class="foot">${clear}${comp}</div></div>`;
+}
+function renderTasks(){
+  const rail=$("rail"),sl=rail.scrollLeft,tops=[...rail.querySelectorAll(".list")].map(l=>l.scrollTop);
+  rail.className=U.sel?"rail-sel":"";
+  rail.innerHTML=S.cols.map(colHTML).join("")+`<button class="addcol" data-addcol aria-label="Add column">+</button>`;
+  rail.scrollLeft=sl;rail.querySelectorAll(".list").forEach((l,i)=>l.scrollTop=tops[i]||0);
+  const h=$("hint"),f=U.sel&&find(U.sel);
+  if(f){h.className="hint sel";h.innerHTML=`<span>Moving “${esc(f.it.text)}”. Tap a column, or an item to land below it.</span><button data-cancel>Cancel</button>`}
+  else if(warn){h.className="hint warn";h.textContent=warn}
+  else{h.className="hint";h.textContent="Tap an item for its note. Double-tap to move it."}
+}
+function place(id,colId,afterId){
+  const f=find(id);if(!f)return;
+  f.c.items.splice(f.i,1);
+  const d=S.cols.find(c=>c.id===colId);
+  d.items.splice(afterId?d.items.findIndex(x=>x.id===afterId)+1:d.items.length,0,f.it);
+  U.sel=null;save();renderTasks();history.back();
+}
+function addTask(){
+  const i=$("newtask"),v=i.value.trim();if(!v)return;
+  S.cols[0].items.push({id:uid(),text:v,done:false,note:""});save();renderTasks();
+  $("newtask").focus();const l=$("rail").querySelector(".list");l.scrollTop=l.scrollHeight;
+}
+function openNote(id){
+  const f=find(id);if(!f)return;
+  sheetId=id;$("st").value=f.it.text;$("sn").value=f.it.note;
+  $("scrim").classList.add("on");$("sheet").classList.add("on");history.pushState({},"");
+}
+function hideSheet(){clearTimeout(st);sheetId=null;$("scrim").classList.remove("on");$("sheet").classList.remove("on");save();renderTasks()}
+
+$("v-tasks").addEventListener("click",e=>{
+  const t=e.target,q=s=>t.closest(s);
+  if(q("[data-cancel]")){history.back();return}
+  if(q("[data-chk]")){const f=find(q("[data-chk]").dataset.chk);f.it.done=!f.it.done;save();renderTasks();return}
+  if(q("[data-del]")){S.cols=S.cols.filter(c=>c.id!==q("[data-del]").dataset.del);save();renderTasks();return}
+  if(q("[data-clear]")){const c=S.cols.find(c=>c.id===q("[data-clear]").dataset.clear);c.items=c.items.filter(x=>!x.done);save();renderTasks();return}
+  if(q("[data-addtask]")){addTask();return}
+  if(q("[data-addcol]")){if(!U.sel){S.cols.push({id:uid(),label:"",items:[]});save();renderTasks();const r=$("rail");r.scrollTo&&r.scrollTo({left:r.scrollWidth,behavior:"smooth"})}return}
+  if(q("input")||q(".clear")||q(".compose"))return;
+  const item=q(".item"),col=q(".col");
+  if(U.sel){
+    if(item&&item.dataset.id===U.sel)return;           // the held item ignores taps; Cancel or Back is the only way out
+    if(col)place(U.sel,col.dataset.col,item?item.dataset.id:null);
+    return;
+  }
+  if(!item)return;
+  const id=item.dataset.id,now=Date.now();
+  if(last.id===id&&now-last.t<300){
+    clearTimeout(pending);last={id:null,t:0};U.sel=id;history.pushState({},"");
+    try{navigator.vibrate&&navigator.vibrate(14)}catch{}renderTasks();return;
+  }
+  last={id,t:now};clearTimeout(pending);pending=setTimeout(()=>openNote(id),280);
+});
+$("v-tasks").addEventListener("input",e=>{
+  const l=e.target.closest("[data-lab]");if(!l)return;
+  S.cols.find(c=>c.id===l.dataset.lab).label=l.value;saveSoon();
+});
+$("v-tasks").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="newtask"){e.preventDefault();addTask()}});
+
+$("sn").addEventListener("input",()=>{const f=find(sheetId);if(f){f.it.note=$("sn").value;saveSoon()}});
+$("st").addEventListener("input",()=>{const f=find(sheetId),v=$("st").value;if(f&&v.trim()){f.it.text=v;saveSoon()}});
+$("sdone").addEventListener("click",()=>history.back());
+$("scrim").addEventListener("click",()=>history.back());
+$("sdel").addEventListener("click",()=>{
+  const f=find(sheetId);if(!f)return;
+  if(f.it.note.trim()&&!confirm("This item has a note. Delete it anyway?"))return;
+  f.c.items.splice(f.i,1);history.back();
+});
+
+/* ── tabs and back ── */
+function go(t){
+  U.tab=t;U.sel=null;
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+  t==="set"?renderSet():renderTasks();
+}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  const t=b.dataset.tab;if(t===U.tab)return;
+  if(t==="tasks")history.back();else{history.pushState({},"");go(t)}
+}));
+addEventListener("popstate",()=>{
+  if(sheetId)return hideSheet();
+  if(U.sel){U.sel=null;return renderTasks()}
+  if(U.tab!=="tasks")go("tasks");
+});
+
+/* ── text transfer: line 1 FRACTAL, then one column per line as label|item|item ── */
+const clean=s=>String(s).replace(/[|\r\n]+/g," ").trim();
+const toText=()=>["FRACTAL",...S.cols.map(c=>(c.id==="now"?"Now":clean(c.label))+"|"+c.items.map(i=>clean(i.text)).filter(Boolean).join("|"))].join("\n");
+function fromText(t){
+  const L=String(t).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  if(L[0]!=="FRACTAL"||L.length<2)return null;
+  return L.slice(1).map((l,i)=>{const p=l.split("|").map(x=>x.trim());
+    return{id:i?uid():"now",label:i?p[0]:"Now",items:p.slice(1).filter(Boolean).map(x=>({id:uid(),text:x,done:false,note:""}))}});
+}
+
+/* ── settings ── */
+function renderSet(){
+  const bl=S.bugs.filter(b=>U.filt==="all"||b.k===U.filt);
+  const chip=(a,v,cur,l)=>`<button class="chip${cur===v?" on":""}" data-act="${a}" data-v="${v}">${l}</button>`;
+  $("set").innerHTML=`
+  <div class="g"><div class="gt">How to use</div><div class="howto">
+    <p>Fractal holds what you’re thinking about, in columns.</p>
+    <p><b>Now</b> is the first column. Everything you add starts there, so it holds what’s on your mind today.</p>
+    <p>Tap an item to open its note. A lit dot means the note has something in it.</p>
+    <p><b>Double-tap</b> an item to pick it up. Then tap a column to drop it at the bottom, or tap another item to drop it just below that one.</p>
+    <p>The <b>+</b> at the far right makes a new column. Group things by your own logic. Tap <b>*****</b> to name a column, or leave it. An empty column can be deleted with its ×.</p>
+    <p>Tick items off. <b>Clear checked</b> only clears the column it sits in.</p>
+    <p><b>Copy as text</b> puts every column and item on one line each, ready to paste into any notes app. Paste it back with <b>Import from text</b>.</p>
+    <p>Nothing here counts days or keeps score. It waits.</p></div></div>
+  <div class="divider"></div>
+  <div class="g"><div class="gt">Ideas and bugs</div>
+    <div class="chips">${chip("kind","idea",U.kind,"Idea")}${chip("kind","bug",U.kind,"Bug")}</div>
+    <textarea id="it" class="notes" rows="3" placeholder="Describe the idea or bug">${esc(U.draft)}</textarea>
+    <button class="sbtn pri" data-act="addbug" style="margin-top:10px;width:100%">Add</button>
+    <div class="chips" style="margin-top:16px">${chip("filt","all",U.filt,"All")}${chip("filt","idea",U.filt,"Ideas")}${chip("filt","bug",U.filt,"Bugs")}</div>
+    ${bl.length?bl.map(b=>`<div class="bug"><span class="tag">${b.k}</span><span class="bt">${esc(b.t)}</span><button data-act="delbug" data-id="${b.id}" aria-label="Delete">✕</button></div>`).join(""):`<div class="note">Nothing here yet.</div>`}
+  </div>
+  <div class="g"><div class="gt">Data</div>
+    <textarea id="xfer" class="notes" rows="4" placeholder="Copy as text fills this. To import, paste here."></textarea>
+    <div class="row"><button class="sbtn" data-act="copy">Copy as text</button><button class="sbtn" data-act="import">Import from text</button></div>
+    <div class="note" id="xmsg">Columns and items only. Checked marks, notes, and ideas and bugs aren’t included. Import replaces every column and item.</div></div>
+  <div class="g"><div class="gt">App</div>
+    <button class="sb" data-act="update"><div class="t">Force update</div><div class="d">Clears Fractal’s cache and reloads. Your data is untouched.</div></button></div>
+  <div class="g"><div class="gt">Purge</div>
+    <button class="sb warn" data-act="purge"><div class="t">Delete all tasks</div><div class="d">Every column, item and note. Ideas and bugs stay. Export first.</div></button></div>`;
+}
+$("set").addEventListener("input",e=>{if(e.target.id==="it")U.draft=e.target.value});
+$("set").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;
+  const a=b.dataset.act,v=b.dataset.v;
+  if(a==="kind"){U.kind=v;renderSet()}
+  else if(a==="filt"){U.filt=v;renderSet()}
+  else if(a==="addbug"){const t=$("it").value.trim();if(!t)return;S.bugs.unshift({id:uid(),k:U.kind,t});U.draft="";save();renderSet()}
+  else if(a==="delbug"){S.bugs=S.bugs.filter(x=>x.id!==b.dataset.id);save();renderSet()}
+  else if(a==="copy"){
+    const t=toText();$("xfer").value=t;let m="Copied.";
+    try{await navigator.clipboard.writeText(t)}catch{m="Couldn’t copy. Select the text above and copy it by hand."}
+    $("xmsg").textContent=m;
+  }
+  else if(a==="import"){
+    const c=fromText($("xfer").value);
+    if(!c){alert("That isn’t Fractal text. Paste what Copy as text gave you.");return}
+    if(!confirm("Import replaces every column and item in Fractal. Continue?"))return;
+    S.cols=c;save();renderSet();
+    $("xmsg").textContent=`Imported ${c.reduce((n,x)=>n+x.items.length,0)} items.`;
+  }
+  else if(a==="update"){
+    try{const r=await navigator.serviceWorker.getRegistrations();await Promise.all(r.map(x=>x.unregister()));
+      const k=await caches.keys();await Promise.all(k.filter(x=>x.startsWith(APP)).map(x=>caches.delete(x)))}catch{}
+    location.reload();
+  }
+  else if(a==="purge"){if(confirm("Delete every column, item and note?")&&confirm("This cannot be undone. Sure?")){S.cols=blank().cols;save();renderSet()}}
+});
+/* ── boot ── */
+document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(st);save()}});
+addEventListener("pagehide",()=>{clearTimeout(st);save()});
+load();renderTasks();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
+if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{}));
+</script>
+</body>
+</html>
